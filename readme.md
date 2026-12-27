@@ -1,181 +1,179 @@
-# SHA-256 Implementation in C
+<div align="center">
 
-This is a simple implementation of the SHA-256 hashing algorithm in C. The program takes a string input and outputs its SHA-256 hash.
+# SHA-256 in C
 
-## Features
-- Implements the SHA-256 cryptographic hash function
-- Processes input messages of arbitrary length
-- Outputs a 256-bit (32-byte) hash in hexadecimal format
-- Written in pure C with no external dependencies
+**The hash function behind TLS certificates and Bitcoin, written from scratch in one short C file.**
 
-## Compilation
-To compile the program, use the following command:
+![Language: C](https://img.shields.io/badge/language-C-A8B9CC?logo=c&logoColor=white)
+![Dependencies: none](https://img.shields.io/badge/dependencies-none-2ea44f)
+[![Standard: FIPS 180-4](https://img.shields.io/badge/standard-FIPS_180--4-0B5FFF)](https://csrc.nist.gov/pubs/fips/180-4/upd1/final)
+[![License: MIT](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 
-```sh
-gcc sha256.c -o sha256
-```
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Check it yourself](#check-it-yourself) · [Use it in your code](#use-it-in-your-code) · [Limits](#limits)
 
-## Usage
-Run the program with a string as an argument:
+</div>
 
-```sh
-./sha256 "your message here"
-```
+No crypto library, only the C standard library. The whole algorithm is in [`sha256.c`](sha256.c), short enough to read in one sitting next to the official specification.
 
-Example:
+## Quick start
 
 ```sh
+git clone https://github.com/AmirMohammedi/SHA-256.git
+cd SHA-256
+gcc -O2 sha256.c -o sha256
 ./sha256 "Hello, World!"
 ```
-
-Output:
 
 ```
 SHA-256 hash of "Hello, World!":
 dffd6021bb2bd5b0af676290809ec3a53191dd81c7f70a4b28688a362182986f
 ```
 
-## How It Works
-The implementation follows the SHA-256 specification:
-1. Initializes the SHA-256 state variables.
-2. Prepares the message schedule.
-3. Processes message blocks using bitwise operations.
-4. Outputs the final hash in hexadecimal format.
+### One letter changes everything
 
-## Constants and Macros
-```c
-// SHA-256 constants (first 32 bits of fractional parts of cube roots of first 64 primes)
-static const uint32_t k[64] = {
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, /* ... */ 0xc67178f2
-};
+| Input | SHA-256 |
+|---|---|
+| `abc` | `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad` |
+| `abd` | `a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9` |
 
-// Rotate right macro
-#define ROTR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
-```
-- `k[64]`: These are constant values derived from the fractional parts of the cube roots of the first 64 prime numbers.
-- `ROTR`: A macro that performs a right rotation (circular shift) of a 32-bit value.
+These two hashes differ in 122 of their 256 bits. That is the avalanche effect: on average, half of the output bits flip, however small the change.
 
-## SHA-256 Functions
-```c
-#define Ch(x, y, z) (((x) & (y)) ^ (~(x) & (z)))
-#define Maj(x, y, z) (((x) & (y)) ^ ((x) & (z)) ^ ((y) & (z)))
-#define Sigma0(x) (ROTR(x, 2) ^ ROTR(x, 13) ^ ROTR(x, 22))
-#define Sigma1(x) (ROTR(x, 6) ^ ROTR(x, 11) ^ ROTR(x, 25))
-#define sigma0(x) (ROTR(x, 7) ^ ROTR(x, 18) ^ ((x) >> 3))
-#define sigma1(x) (ROTR(x, 17) ^ ROTR(x, 19) ^ ((x) >> 10))
-```
-These functions are used in SHA-256:
-- `Ch`: Choice function (if x then y else z)
-- `Maj`: Majority function (majority of bits in x, y, z)
-- `Sigma0`, `Sigma1`: Used in the main hash computation
-- `sigma0`, `sigma1`: Used in message schedule expansion
+## How it works
 
-## Transformation Function
-```c
-void sha256_transform(uint32_t *state, const uint8_t *block) {
-    uint32_t a, b, c, d, e, f, g, h, t1, t2;
-    uint32_t w[64];
-    
-    // Initialize working variables with current hash values
-    a = state[0]; b = state[1]; c = state[2]; d = state[3];
-    e = state[4]; f = state[5]; g = state[6]; h = state[7];
-    
-    // Prepare message schedule
-    for (int i = 0; i < 16; i++) {
-        w[i] = (block[i*4] << 24) | (block[i*4+1] << 16)
-             | (block[i*4+2] << 8) | block[i*4+3];
-    }
-    for (int i = 16; i < 64; i++) {
-        w[i] = sigma1(w[i-2]) + w[i-7] + sigma0(w[i-15]) + w[i-16];
-    }
-    
-    // Main compression loop (64 rounds)
-    for (int i = 0; i < 64; i++) {
-        t1 = h + Sigma1(e) + Ch(e, f, g) + k[i] + w[i];
-        t2 = Sigma0(a) + Maj(a, b, c);
-        h = g; g = f; f = e; e = d + t1;
-        d = c; c = b; b = a; a = t1 + t2;
-    }
-    
-    // Update hash values
-    state[0] += a; state[1] += b; state[2] += c; state[3] += d;
-    state[4] += e; state[5] += f; state[6] += g; state[7] += h;
-}
+```mermaid
+flowchart TD
+    M["Message, any length"] --> P["Pad to a multiple of 64 bytes"]
+    P --> B["Take the next 64-byte block"]
+    B --> W["Expand 16 words into 64"]
+    W --> R["Run 64 rounds on a to h"]
+    R --> S["Add the result to the state"]
+    S -->|"more blocks"| B
+    S -->|"last block done"| H["256-bit hash"]
 ```
 
-## Main SHA-256 Function
-```c
-void sha256(const uint8_t *message, size_t len, uint8_t *hash) {
-    uint32_t state[8] = {
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
-    };
-    
-    uint8_t block[64];
-    size_t block_len = 0;
-    uint64_t bit_len = len * 8;
-    size_t remaining = len;
-    
-    while (remaining > 0) {
-        block_len = (remaining < 64) ? remaining : 64;
-        memcpy(block, message, block_len);
-        message += block_len;
-        remaining -= block_len;
-        
-        if (block_len < 64) {
-            block[block_len++] = 0x80;
-            if (block_len > 56) {
-                while (block_len < 64) block[block_len++] = 0;
-                sha256_transform(state, block);
-                block_len = 0;
-            }
-            while (block_len < 56) block[block_len++] = 0;
-            for (int i = 0; i < 8; i++) {
-                block[56 + i] = (bit_len >> (56 - 8*i)) & 0xff;
-            }
-            block_len = 64;
-        }
-        sha256_transform(state, block);
-    }
-    for (int i = 0; i < 8; i++) {
-        hash[i*4]   = (state[i] >> 24) & 0xff;
-        hash[i*4+1] = (state[i] >> 16) & 0xff;
-        hash[i*4+2] = (state[i] >> 8) & 0xff;
-        hash[i*4+3] = state[i] & 0xff;
-    }
-}
+### 1. Padding
+
+SHA-256 works on blocks of exactly 64 bytes, so the end of the message is always filled out:
+
+```
+[ remaining bytes ] [ 0x80 ] [ zeros ] [ message length in bits, 8 bytes, big-endian ]
 ```
 
-## Helper Functions
-```c
-void print_hash(const uint8_t *hash) {
-    for (int i = 0; i < 32; i++) {
-        printf("%02x", hash[i]);
-    }
-    printf("\n");
-}
+The marker byte and the length need 9 bytes, which gives two cases:
 
-int main(int argc, char *argv[]) {
-    if (argc < 2) {
-        printf("Usage: %s \"message to hash\"\n", argv[0]);
-        return 1;
-    }
-    uint8_t hash[32];
-    sha256((uint8_t*)argv[1], strlen(argv[1]), hash);
-    printf("SHA-256 hash of \"%s\":\n", argv[1]);
-    print_hash(hash);
-    return 0;
-}
+| Bytes left after the full blocks | Final blocks |
+|---|---|
+| 0 to 55 | 1 |
+| 56 to 63 | 2, because the length no longer fits in the first |
+
+An empty message, or one that fills its last block exactly, still gets a padding block. This is an easy case to miss when writing SHA-256 by hand.
+
+### 2. Message schedule
+
+The 16 words of a block become 64, each new one mixed from four earlier ones:
+
+```c
+w[i] = sigma1(w[i-2]) + w[i-7] + sigma0(w[i-15]) + w[i-16];
 ```
 
-## Notes
-- This implementation is intended for educational purposes.
-- It does not support file hashing (only string inputs).
-- It does not implement HMAC or other cryptographic utilities.
+### 3. Compression
 
-## License
-This project is open-source and provided under the MIT License.
+Eight working variables, `a` to `h`, start as a copy of the current state. Each of the 64 rounds stirs in one schedule word and one constant:
+
+```c
+t1 = h + Sigma1(e) + Ch(e, f, g) + k[i] + w[i];
+t2 = Sigma0(a) + Maj(a, b, c);
+```
+
+Then every variable moves down one place, `e` becomes `d + t1`, and `a` becomes `t1 + t2`.
+
+<details>
+<summary><b>What each building block does</b></summary>
+
+<br>
+
+| Name | Definition | Role |
+|---|---|---|
+| `ROTR(x, n)` | rotate `x` right by `n` bits | Moves bits without losing any |
+| `Ch(x, y, z)` | `(x & y) ^ (~x & z)` | **Choose**: each bit of `x` picks from `y` or `z` |
+| `Maj(x, y, z)` | `(x & y) ^ (x & z) ^ (y & z)` | **Majority**: the bit that at least two inputs share |
+| `Sigma0(x)` | `ROTR 2 ^ ROTR 13 ^ ROTR 22` | Mixes `a` in each round |
+| `Sigma1(x)` | `ROTR 6 ^ ROTR 11 ^ ROTR 25` | Mixes `e` in each round |
+| `sigma0(x)` | `ROTR 7 ^ ROTR 18 ^ (x >> 3)` | Expands the schedule |
+| `sigma1(x)` | `ROTR 17 ^ ROTR 19 ^ (x >> 10)` | Expands the schedule |
+
+The constants are not arbitrary. The 64 values in `k` are the first 32 bits of the fractional parts of the cube roots of the first 64 primes. The 8 starting values come from the square roots of the first 8 primes in the same way.
+
+</details>
+
+### Find it in the code
+
+| Function | What it does |
+|---|---|
+| [`sha256_transform`](sha256.c#L30) | Message schedule and 64 rounds for one block |
+| [`sha256`](sha256.c#L78) | Splits the message, adds the padding, writes the 32-byte hash |
+| [`main`](sha256.c#L132) | Hashes the first command-line argument |
+
+## Check it yourself
+
+Known answers, which any correct SHA-256 must give:
+
+```
+"" (empty)
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+abc
+ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+
+abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq
+248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1
+```
+
+This compares the program with `sha256sum` for every length from 0 to 200 bytes, which covers all the padding cases:
+
+```bash
+s=""
+for n in $(seq 0 200); do
+  mine=$(./sha256 "$s" | tail -n 1)
+  real=$(printf '%s' "$s" | sha256sum | cut -d ' ' -f 1)
+  [ "$mine" = "$real" ] || echo "Mismatch at $n bytes"
+  s="${s}a"
+done
+echo "Done"
+```
+
+It should print only `Done`.
+
+## Use it in your code
+
+```c
+void sha256(const uint8_t *message, size_t len, uint8_t *hash);
+```
+
+Copy everything in `sha256.c` except `main` into your project, then:
+
+```c
+const char *text = "abc";
+uint8_t hash[32];
+
+sha256((const uint8_t *)text, strlen(text), hash);
+print_hash(hash);
+```
+
+The function takes a length, so it also works on binary data that contains zero bytes.
+
+## Limits
+
+- **For learning, not for production.** It has had no security audit. Use a maintained library such as OpenSSL or libsodium for real systems.
+- **Not for passwords.** Plain SHA-256 is too fast for that. Use Argon2 or bcrypt.
+- **Text arguments only.** The command does not read files or standard input.
+- **Whole message in memory.** There is no streaming interface, and no HMAC.
 
 ## References
-- [SHA-256 Specification (NIST FIPS 180-4)](https://csrc.nist.gov/publications/detail/fips/180/4/final)
 
+- [FIPS 180-4, Secure Hash Standard](https://csrc.nist.gov/pubs/fips/180-4/upd1/final), the official specification
+- [RFC 6234](https://www.rfc-editor.org/rfc/rfc6234), SHA algorithms with reference C code
+
+## License
+
+[MIT](LICENSE) © Amir Elcharif Mohammedi
