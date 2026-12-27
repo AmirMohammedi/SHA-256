@@ -32,7 +32,7 @@ Output:
 
 ```
 SHA-256 hash of "Hello, World!":
-c0535e4be2b79ffd93291305436bf889314e4a3faec05ecffcbb9ace6c8617ac
+dffd6021bb2bd5b0af676290809ec3a53191dd81c7f70a4b28688a362182986f
 ```
 
 ## How It Works

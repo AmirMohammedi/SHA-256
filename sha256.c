@@ -82,37 +82,35 @@ void sha256(const uint8_t *message, size_t len, uint8_t *hash) {
     };
     
     uint8_t block[64];
-    size_t block_len = 0;
-    uint64_t bit_len = len * 8;
-    size_t remaining = len;
-    
-    // Process each block
-    while (remaining > 0) {
-        block_len = (remaining < 64) ? remaining : 64;
-        memcpy(block, message, block_len);
-        message += block_len;
-        remaining -= block_len;
-        
-        if (block_len < 64) {
-            // Pad the last block
-            block[block_len++] = 0x80;
-            if (block_len > 56) {
-                // Need two blocks
-                while (block_len < 64) block[block_len++] = 0;
-                sha256_transform(state, block);
-                block_len = 0;
-            }
-            while (block_len < 56) block[block_len++] = 0;
-            
-            // Append length (in bits)
-            for (int i = 0; i < 8; i++) {
-                block[56 + i] = (bit_len >> (56 - 8*i)) & 0xff;
-            }
-            block_len = 64;
-        }
-        
-        sha256_transform(state, block);
+    uint64_t bit_len = (uint64_t)len * 8;
+
+    // Process every full 64-byte block of the message.
+    size_t off = 0;
+    while (len - off >= 64) {
+        sha256_transform(state, message + off);
+        off += 64;
     }
+
+    // Final block(s): the remaining bytes, a 0x80 byte, zero padding,
+    // and the 64-bit length. This runs even when the message is empty
+    // or an exact multiple of 64, which SHA-256 still requires.
+    size_t block_len = len - off;
+    memcpy(block, message + off, block_len);
+    block[block_len++] = 0x80;
+    if (block_len > 56) {
+        // Not enough room for the length: pad this block and emit it,
+        // then start a second, all-zero block for the length.
+        while (block_len < 64) block[block_len++] = 0;
+        sha256_transform(state, block);
+        block_len = 0;
+    }
+    while (block_len < 56) block[block_len++] = 0;
+
+    // Append the message length in bits, big-endian.
+    for (int i = 0; i < 8; i++) {
+        block[56 + i] = (bit_len >> (56 - 8*i)) & 0xff;
+    }
+    sha256_transform(state, block);
     
     // Convert state to big-endian hash
     for (int i = 0; i < 8; i++) {
